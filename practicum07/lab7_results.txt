@@ -1,0 +1,194 @@
+===== Lab 7 results, 28.11.2026 21:08:00,83 ===== 
+ 
+===== 0. Prepare ===== 
+Студентів у таблиці: 2010
+ 
+===== 1-3. BEFORE optimization ===== 
+OPTIMIZED = false
+HTTP/1.1 200 OK
+Date: Sat, 28 Nov 2026 19:08:01 GMT
+Server: Apache/2.4.58 (Win64) OpenSSL/3.1.3 PHP/8.2.12
+X-Powered-By: PHP/8.2.12
+X-SQL-Queries: 2011
+X-Exec-Time-Ms: 1180.21
+X-Peak-Memory-MB: 4.00
+X-Peak-Memory-Used-MB: 1.721
+Transfer-Encoding: chunked
+Content-Type: application/json; charset=utf-8
+
+HTTP/1.1 200 OK
+Date: Sat, 28 Nov 2026 19:08:02 GMT
+Server: Apache/2.4.58 (Win64) OpenSSL/3.1.3 PHP/8.2.12
+X-Powered-By: PHP/8.2.12
+X-SQL-Queries: 2011
+X-Exec-Time-Ms: 1160.24
+X-Peak-Memory-MB: 4.00
+X-Peak-Memory-Used-MB: 1.721
+Transfer-Encoding: chunked
+Content-Type: application/json; charset=utf-8
+
+This is ApacheBench, Version 2.3 <$Revision: 1903618 $>
+Copyright 1996 Adam Twiss, Zeus Technology Ltd, http://www.zeustech.net/
+Licensed to The Apache Software Foundation, http://www.apache.org/
+
+Benchmarking localhost (be patient)
+Completed 100 requests
+Completed 200 requests
+Finished 200 requests
+
+
+Server Software:        Apache/2.4.58
+Server Hostname:        localhost
+Server Port:            80
+
+Document Path:          /php-labs/practicum07/api.php?resource=students
+Document Length:        226486 bytes
+
+Concurrency Level:      20
+Time taken for tests:   57.648 seconds
+Complete requests:      200
+Failed requests:        0
+Total transferred:      45358000 bytes
+HTML transferred:       45297200 bytes
+Requests per second:    3.47 [#/sec] (mean)
+Time per request:       5764.756 [ms] (mean)
+Time per request:       288.238 [ms] (mean, across all concurrent requests)
+Transfer rate:          768.37 [Kbytes/sec] received
+
+Connection Times (ms)
+              min  mean[+/-sd] median   max
+Connect:        0    0   0.5      0       3
+Processing:  1154 5606 381.1   5623    6203
+Waiting:     1151 5605 381.2   5622    6202
+Total:       1154 5606 381.0   5623    6203
+
+Percentage of the requests served within a certain time (ms)
+  50%   5623
+  66%   5684
+  75%   5741
+  80%   5766
+  90%   5859
+  95%   5992
+  98%   6195
+  99%   6201
+ 100%   6203 (longest request)
+ 
+===== 4. Index ===== 
+EXPLAIN до індексу: type=ALL, possible_keys=NULL, key=NULL, rows=2009, Extra=Using where; Using filesort
+CREATE INDEX idx_students_group_name ON students (group_name) — OK
+EXPLAIN після індексу: type=ref, possible_keys=idx_students_group_name, key=idx_students_group_name, rows=48, Extra=Using index condition; Using where; Using filesort
+ 
+===== 5-7. AFTER optimization ===== 
+OPTIMIZED = true
+HTTP/1.1 200 OK
+Date: Sat, 28 Nov 2026 19:09:01 GMT
+Server: Apache/2.4.58 (Win64) OpenSSL/3.1.3 PHP/8.2.12
+X-Powered-By: PHP/8.2.12
+X-SQL-Queries: 1
+X-Exec-Time-Ms: 11.77
+X-Peak-Memory-MB: 4.00
+X-Peak-Memory-Used-MB: 1.776
+Transfer-Encoding: chunked
+Content-Type: application/json; charset=utf-8
+
+HTTP/1.1 200 OK
+Date: Sat, 28 Nov 2026 19:09:01 GMT
+Server: Apache/2.4.58 (Win64) OpenSSL/3.1.3 PHP/8.2.12
+X-Powered-By: PHP/8.2.12
+X-SQL-Queries: 1
+X-Exec-Time-Ms: 31.20
+X-Peak-Memory-MB: 4.00
+X-Peak-Memory-Used-MB: 1.776
+Transfer-Encoding: chunked
+Content-Type: application/json; charset=utf-8
+
+This is ApacheBench, Version 2.3 <$Revision: 1903618 $>
+Copyright 1996 Adam Twiss, Zeus Technology Ltd, http://www.zeustech.net/
+Licensed to The Apache Software Foundation, http://www.apache.org/
+
+Benchmarking localhost (be patient)
+Completed 100 requests
+Completed 200 requests
+Finished 200 requests
+
+
+Server Software:        Apache/2.4.58
+Server Hostname:        localhost
+Server Port:            80
+
+Document Path:          /php-labs/practicum07/api.php?resource=students
+Document Length:        226486 bytes
+
+Concurrency Level:      20
+Time taken for tests:   5.781 seconds
+Complete requests:      200
+Failed requests:        0
+Total transferred:      45357207 bytes
+HTML transferred:       45297200 bytes
+Requests per second:    34.59 [#/sec] (mean)
+Time per request:       578.127 [ms] (mean)
+Time per request:       28.906 [ms] (mean, across all concurrent requests)
+Transfer rate:          7661.67 [Kbytes/sec] received
+
+Connection Times (ms)
+              min  mean[+/-sd] median   max
+Connect:        0    0   0.4      0       1
+Processing:    44  544 144.6    522    1136
+Waiting:       39  543 144.7    522    1130
+Total:         44  544 144.6    523    1137
+
+Percentage of the requests served within a certain time (ms)
+  50%    523
+  66%    568
+  75%    590
+  80%    603
+  90%    639
+  95%    950
+  98%   1057
+  99%   1100
+ 100%   1137 (longest request)
+ 
+===== 6. Cache topStudent() ===== 
+--- request 1 (expect MISS) 
+HTTP/1.1 200 OK
+Date: Sat, 28 Nov 2026 19:09:07 GMT
+Server: Apache/2.4.58 (Win64) OpenSSL/3.1.3 PHP/8.2.12
+X-Powered-By: PHP/8.2.12
+X-SQL-Queries: 1
+X-Exec-Time-Ms: 27.53
+X-Peak-Memory-MB: 4.00
+X-Peak-Memory-Used-MB: 0.557
+X-Cache: MISS
+Content-Length: 110
+Content-Type: application/json; charset=utf-8
+
+--- request 2 (expect HIT) 
+HTTP/1.1 200 OK
+Date: Sat, 28 Nov 2026 19:09:07 GMT
+Server: Apache/2.4.58 (Win64) OpenSSL/3.1.3 PHP/8.2.12
+X-Powered-By: PHP/8.2.12
+X-SQL-Queries: 0
+X-Exec-Time-Ms: 0.39
+X-Peak-Memory-MB: 2.00
+X-Peak-Memory-Used-MB: 0.519
+X-Cache: HIT
+Content-Length: 110
+Content-Type: application/json; charset=utf-8
+
+--- POST new student (should reset cache) 
+{"success":true,"data":{"id":2011,"name":"Test Student","group_name":"TEST-1","average_grade":100}} 
+--- request 3 (expect MISS again) 
+HTTP/1.1 200 OK
+Date: Sat, 28 Nov 2026 19:09:08 GMT
+Server: Apache/2.4.58 (Win64) OpenSSL/3.1.3 PHP/8.2.12
+X-Powered-By: PHP/8.2.12
+X-SQL-Queries: 1
+X-Exec-Time-Ms: 18.31
+X-Peak-Memory-MB: 2.00
+X-Peak-Memory-Used-MB: 0.557
+X-Cache: MISS
+Content-Length: 110
+Content-Type: application/json; charset=utf-8
+
+ 
+===== DONE ===== 
