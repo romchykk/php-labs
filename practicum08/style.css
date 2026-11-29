@@ -1,0 +1,31 @@
+body       { font-family: Arial, sans-serif; max-width: 960px; margin: 0 auto; padding: 0 16px 40px; color: #1e2a3a; }
+.top       { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid #dde3ea; margin-bottom: 8px; }
+.brand     { font-weight: bold; color: #2c3e50; text-decoration: none; margin-right: auto; }
+.who       { color: #5a6a80; }
+h1         { color: #2c3e50; font-size: 1.5em; }
+table      { width: 100%; border-collapse: collapse; margin-top: 12px; }
+th, td     { border: 1px solid #ccc; padding: 6px 10px; text-align: left; vertical-align: middle; }
+th         { background: #2c3e50; color: #fff; }
+tr:hover   { background: #f0f4f8; }
+.empty     { text-align: center; color: #999; }
+.top-box   { background: #eafaf1; border: 1px solid #2ecc71; padding: 10px 16px; border-radius: 6px; margin-bottom: 16px; }
+.btn       { padding: 6px 12px; border: none; border-radius: 4px; cursor: pointer; font-size: 0.9em;
+             text-decoration: none; display: inline-block; background: #2c3e50; color: #fff; }
+.btn-light { background: #95a5a6; }
+.btn-edit  { background: #3498db; }
+.btn-del   { background: #e74c3c; }
+.btn-add   { background: #2ecc71; }
+.btn-small { padding: 4px 8px; }
+.inline    { display: inline; margin: 0; }
+.grade-form input[type=number] { width: 80px; padding: 4px; }
+.actions   { white-space: nowrap; }
+.search    { display: flex; gap: 8px; margin-bottom: 12px; }
+.search input { padding: 7px; border: 1px solid #ccc; border-radius: 4px; width: 220px; }
+.card      { max-width: 460px; }
+.card label { display: block; margin-top: 12px; font-weight: bold; }
+.card input { width: 100%; padding: 8px; margin-top: 4px; box-sizing: border-box; border: 1px solid #ccc; border-radius: 4px; }
+.card .btn  { margin-top: 16px; }
+.error     { color: #c0392b; background: #fdecea; border: 1px solid #f5c6cb; padding: 8px 12px; border-radius: 4px; }
+.msg-ok    { color: #1a7f4a; font-weight: bold; }
+.hint      { color: #5a6a80; }
+.pager     { display: flex; gap: 16px; margin-top: 12px; }
