@@ -42,7 +42,7 @@ $tests = [
     // [очікуваний код, назва, метод, URL, тіло, тип тіла]
     [200, 'GET список студентів',                    'GET',  $u, null],
     [200, 'GET студент id=1',                        'GET',  "$u&id=1", null],
-    [404, 'GET неіснуючий id=999',                   'GET',  "$u&id=999", null],
+    [404, 'GET неіснуючий id=999999999',             'GET',  "$u&id=999999999", null],
     [400, 'GET некоректний id=abc',                  'GET',  "$u&id=abc", null],
     [201, 'POST створення (форма)',                  'POST', $u, 'name=' . urlencode('Іван Петренко') . '&group_name=' . urlencode('ІО-44') . '&average_grade=87.5'],
     [201, 'POST створення (JSON)',                   'POST', $u, '{"name":"Ольга Ткач","group_name":"ІО-44","average_grade":91}', $json],
