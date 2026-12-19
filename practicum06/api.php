@@ -18,6 +18,15 @@ declare(strict_types=1);
 // Попередження/notice не повинні потрапляти у відповідь як HTML зі шляхами файлів
 ini_set('display_errors', '0');
 
+// Прапорці json_encode для всіх відповідей: кирилиця без \uXXXX,
+// невалідні UTF-8 байти замінюються, а не ламають відповідь (json_encode → false)
+const JSON_FLAGS = JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE;
+
+// Попередження/notice перетворюються на винятки → їх перехоплює обробник нижче
+set_error_handler(function (int $severity, string $message, string $file, int $line): bool {
+    throw new ErrorException($message, 0, $severity, $file, $line);
+});
+
 set_exception_handler(function (Throwable $e): void {
     error_log((string) $e);
     // Заголовок міг ще не бути встановлений
@@ -28,7 +37,7 @@ set_exception_handler(function (Throwable $e): void {
     // Деталі помилки НЕ передаємо клієнту — лише загальне повідомлення
     echo json_encode(
         ['success' => false, 'error' => 'Внутрішня помилка сервера'],
-        JSON_UNESCAPED_UNICODE
+        JSON_FLAGS
     );
     exit;
 });
@@ -45,10 +54,10 @@ $resource = $_GET['resource'] ?? null;
 $id       = $_GET['id']       ?? null;
 $action   = $_GET['action']   ?? null;
 
-// Параметри маршрутизації мають бути рядками (захист від ?action[]=x)
+// Параметри маршрутизації мають бути рядками у UTF-8 (захист від ?action[]=x та ?action=%FF)
 foreach ([$resource, $id, $action] as $param) {
-    if ($param !== null && !is_string($param)) {
-        sendError(400, 'Параметри запиту мають бути рядками');
+    if ($param !== null && (!is_string($param) || !mb_check_encoding($param, 'UTF-8'))) {
+        sendError(400, 'Параметри запиту мають бути рядками у кодуванні UTF-8');
     }
 }
 
@@ -79,7 +88,7 @@ if ($resource === 'students') {
         header('Allow: GET, POST');
         echo json_encode(
             ['success' => false, 'error' => "Метод {$method} не підтримується для ресурсу students"],
-            JSON_UNESCAPED_UNICODE
+            JSON_FLAGS
         );
     }
 
@@ -127,23 +136,11 @@ function createStudent(PDO $pdo): void
 {
     $input = getInput();
 
-    // Перевірка що поля є рядками, а не масивами
-    foreach (['name', 'group_name', 'average_grade'] as $field) {
-        if (!isset($input[$field])) {
-            sendError(400, "Відсутнє обов'язкове поле: {$field}");
-        }
-        if (is_array($input[$field])) {
-            sendError(400, "Поле {$field} має бути рядком, а не масивом");
-        }
-    }
-
-    $name      = trim((string) $input['name']);
-    $groupName = trim((string) $input['group_name']);
+    // Тип і кодування перевіряються ДО звернення до БД (інакше — виняток і 500)
+    $name      = requireString($input, 'name');
+    $groupName = requireString($input, 'group_name');
 
     // Валідація name
-    if ($name === '') {
-        sendError(400, "Відсутнє обов'язкове поле: name");
-    }
     if (mb_strlen($name) < 2) {
         sendError(400, "Поле name надто коротке (мінімум 2 символи)");
     }
@@ -152,15 +149,20 @@ function createStudent(PDO $pdo): void
     }
 
     // Валідація group_name
-    if ($groupName === '') {
-        sendError(400, "Відсутнє обов'язкове поле: group_name");
-    }
     if (mb_strlen($groupName) > 60) {
         sendError(400, "Поле group_name надто довге (максимум 60 символів)");
     }
 
-    // Валідація average_grade
-    $averageGrade = filter_var($input['average_grade'], FILTER_VALIDATE_FLOAT);
+    // Валідація average_grade: число (JSON) або числовий рядок (форма); true/null/масив — ні
+    if (!array_key_exists('average_grade', $input) || $input['average_grade'] === null
+        || (is_string($input['average_grade']) && trim($input['average_grade']) === '')) {
+        sendError(400, "Відсутнє обов'язкове поле: average_grade");
+    }
+    $rawGrade = $input['average_grade'];
+    if (!is_int($rawGrade) && !is_float($rawGrade) && !is_string($rawGrade)) {
+        sendError(400, "Поле average_grade має бути числом");
+    }
+    $averageGrade = filter_var($rawGrade, FILTER_VALIDATE_FLOAT);
     if ($averageGrade === false) {
         sendError(400, "Поле average_grade має бути числом");
     }
@@ -192,20 +194,8 @@ function createStudent(PDO $pdo): void
 
 function topStudentInGroup(PDO $pdo): void
 {
-    $input = getInput();
-
-    if (!isset($input['group_name'])) {
-        sendError(400, "Відсутнє обов'язкове поле: group_name");
-    }
-    if (is_array($input['group_name'])) {
-        sendError(400, "Поле group_name має бути рядком, а не масивом");
-    }
-
-    $groupName = trim((string) $input['group_name']);
-
-    if ($groupName === '') {
-        sendError(400, "Відсутнє обов'язкове поле: group_name");
-    }
+    $input     = getInput();
+    $groupName = requireString($input, 'group_name');
 
     $stmt = $pdo->prepare(
         'SELECT id, name, group_name, average_grade
@@ -238,14 +228,40 @@ function getInput(): array
     }
 
     $raw = file_get_contents('php://input');
-    if ($raw !== '' && $raw !== false) {
-        $decoded = json_decode($raw, true);
-        if (is_array($decoded)) {
-            return $decoded;
-        }
+    if ($raw === false || trim($raw) === '') {
+        return [];
     }
 
-    return [];
+    $decoded = json_decode($raw, true);
+    if (!is_array($decoded) || (array_is_list($decoded) && $decoded !== [])) {
+        sendError(400, 'Тіло запиту має бути JSON-об\'єктом або формою x-www-form-urlencoded');
+    }
+
+    return $decoded;
+}
+
+/**
+ * Повертає обов'язкове текстове поле (обрізане trim) або завершує запит з кодом 400.
+ * Відкидає відсутнє/порожнє поле, масив, true/false/число з JSON та невалідний UTF-8.
+ */
+function requireString(array $input, string $field): string
+{
+    if (!array_key_exists($field, $input) || $input[$field] === null) {
+        sendError(400, "Відсутнє обов'язкове поле: {$field}");
+    }
+    if (!is_string($input[$field])) {
+        sendError(400, "Поле {$field} має бути рядком");
+    }
+    if (!mb_check_encoding($input[$field], 'UTF-8')) {
+        sendError(400, "Поле {$field} містить некоректні символи (очікується UTF-8)");
+    }
+
+    $value = trim($input[$field]);
+    if ($value === '') {
+        sendError(400, "Відсутнє обов'язкове поле: {$field}");
+    }
+
+    return $value;
 }
 
 function sendSuccess(int $code, mixed $data): void
@@ -253,7 +269,7 @@ function sendSuccess(int $code, mixed $data): void
     http_response_code($code);
     echo json_encode(
         ['success' => true, 'data' => $data],
-        JSON_UNESCAPED_UNICODE
+        JSON_FLAGS
     );
     exit;
 }
@@ -263,7 +279,7 @@ function sendError(int $code, string $message): void
     http_response_code($code);
     echo json_encode(
         ['success' => false, 'error' => $message],
-        JSON_UNESCAPED_UNICODE
+        JSON_FLAGS
     );
     exit;
 }
