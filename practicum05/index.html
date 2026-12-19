@@ -213,6 +213,7 @@
     .grade-high   { background: #22c45e; color: #15803d; }
     .grade-mid    { background: #f59e0b; color: #b45309; }
     .grade-low    { background: #ef4444; color: #b91c1c; }
+    .grade-val.grade-high, .grade-val.grade-mid, .grade-val.grade-low { background: none; }
 
     /* Стан завантаження / порожній стан */
     #results-container {
@@ -278,13 +279,31 @@
       font-size: 0.93rem;
       outline: none;
     }
+    .edit-input {
+      width: 100%;
+      border: 1.5px solid #3a7bd5;
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 0.93rem;
+      outline: none;
+    }
+    .edit-input.grade-input { width: 90px; }
+    .c-actions { white-space: nowrap; }
+    tr.editing { background: #f5f8fd; }
+    .row-error {
+      color: #c0392b;
+      font-size: 0.8rem;
+      white-space: normal;
+      max-width: 220px;
+      margin-top: 4px;
+    }
   </style>
 </head>
 <body>
 <div class="container">
 
   <h1>Облік студентів</h1>
-  <p class="subtitle">Варіант 11 — перегляд, пошук за групою, додавання записів через AJAX</p>
+  <p class="subtitle">Варіант 11 — перегляд, пошук за групою, додавання та редагування записів через AJAX</p>
 
   <!-- Форма додавання -->
   <div class="card">

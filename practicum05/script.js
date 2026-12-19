@@ -10,9 +10,9 @@ const addForm          = document.getElementById('add-form');
 const submitBtn        = document.getElementById('submit-btn');
 const messageEl        = document.getElementById('message');
 
-/* ── Стан сортування ───────────────────────────────────────────── */
-let sortState = { key: 'name', dir: 'asc' };
-let currentStudents = [];
+/* ── Стан ──────────────────────────────────────────────────────── */
+let sortState = { key: 'id', dir: 'asc' };
+let currentStudents = [];   // студенти, що зараз показані в таблиці
 
 /* ── Допоміжні функції ─────────────────────────────────────────── */
 
@@ -21,7 +21,8 @@ function escHtml(str) {
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
 }
 
 function gradeClass(grade) {
@@ -46,6 +47,29 @@ function pluralStudents(n) {
     if (n % 10 === 1 && n % 100 !== 11) return 'студент';
     if ([2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100)) return 'студенти';
     return 'студентів';
+}
+
+function updateCount() {
+    const n = currentStudents.length;
+    countBadge.textContent = `${n} ${pluralStudents(n)}`;
+}
+
+/** Текст помилки з JSON-відповіді сервера (422 → масив errors, інші → error). */
+function errorText(data, status) {
+    if (data && Array.isArray(data.errors)) return data.errors.join('; ');
+    if (data && data.error) return data.error;
+    return `Помилка сервера: ${status}`;
+}
+
+/** Безпечний розбір JSON: якщо сервер повернув не JSON — не падаємо. */
+async function readJson(response) {
+    try { return await response.json(); } catch { return null; }
+}
+
+/** Чи підпадає група під активний фільтр (як LIKE '%q%' без урахування регістру). */
+function matchesFilter(student) {
+    const q = searchInput.value.trim().toLowerCase();
+    return q === '' || String(student.group_name).toLowerCase().includes(q);
 }
 
 /* ── Сортування ────────────────────────────────────────────────── */
@@ -82,16 +106,18 @@ function buildRow(student, isNew = false) {
     return `
     <tr data-id="${escHtml(student.id)}"${isNew ? ' class="new-row"' : ''}>
       <td>${escHtml(student.id)}</td>
-      <td>${escHtml(student.name)}</td>
-      <td>${escHtml(student.group_name)}</td>
-      <td>
+      <td class="c-name">${escHtml(student.name)}</td>
+      <td class="c-group">${escHtml(student.group_name)}</td>
+      <td class="c-grade">
         <div class="grade-cell">
           <div class="grade-bar-bg">
             <div class="grade-bar ${cls}" style="width:${width}%"></div>
           </div>
-          <span class="grade-val ${cls}" data-grade="${escHtml(grade)}">${escHtml(grade)}</span>
-          <button class="edit-btn" title="Редагувати бал" data-id="${escHtml(student.id)}" data-grade="${escHtml(grade)}">✏️</button>
+          <span class="grade-val ${cls}">${escHtml(grade)}</span>
         </div>
+      </td>
+      <td class="c-actions">
+        <button type="button" class="edit-btn" title="Редагувати запис">✏️</button>
       </td>
     </tr>`;
 }
@@ -103,12 +129,11 @@ function renderTable(students) {
 
     if (students.length === 0) {
         resultsContainer.innerHTML = '<div class="state-msg">Нічого не знайдено</div>';
-        countBadge.textContent = '0 студентів';
+        updateCount();
         return;
     }
 
-    const sorted = sortStudents(students);
-    const rows   = sorted.map(s => buildRow(s)).join('');
+    const rows = sortStudents(students).map(s => buildRow(s)).join('');
 
     resultsContainer.innerHTML = `
     <div class="table-wrap">
@@ -119,6 +144,7 @@ function renderTable(students) {
             <th class="sortable" data-col="name">ПІБ студента ${sortIcon('name')}</th>
             <th class="sortable" data-col="group_name">Група ${sortIcon('group_name')}</th>
             <th class="sortable" data-col="average_grade">Середній бал ${sortIcon('average_grade')}</th>
+            <th>Дії</th>
           </tr>
         </thead>
         <tbody id="tbody">
@@ -127,7 +153,6 @@ function renderTable(students) {
       </table>
     </div>`;
 
-    // Сортування по заголовку
     resultsContainer.querySelectorAll('th.sortable').forEach(th => {
         th.addEventListener('click', () => {
             const col = th.dataset.col;
@@ -137,119 +162,117 @@ function renderTable(students) {
         });
     });
 
-    // Кнопки редагування балу
-    resultsContainer.querySelectorAll('.edit-btn').forEach(btn => {
-        btn.addEventListener('click', () => startEditGrade(btn));
-    });
-
-    countBadge.textContent = `${students.length} ${pluralStudents(students.length)}`;
+    updateCount();
 }
 
-/* ── Inline-редагування середнього балу (вимога варіанту 11) ───── */
+/* ── Додавання рядка без перемальовування таблиці ──────────────── */
 
-function startEditGrade(btn) {
-    const id        = btn.dataset.id;
-    const gradeVal  = btn.dataset.grade;
-    const gradeSpan = btn.closest('td').querySelector('.grade-val');
-    const gradeCell = btn.closest('.grade-cell');
+function appendRow(student) {
+    // Якщо новий студент не підпадає під активний фільтр — у таблиці його не показуємо
+    if (!matchesFilter(student)) return false;
 
-    // Якщо вже є поле — не дублюємо
-    if (gradeCell.querySelector('.grade-input')) return;
-
-    // Ховаємо прогрес-бар і значення, показуємо input
-    gradeCell.querySelector('.grade-bar-bg').style.display = 'none';
-    gradeSpan.style.display = 'none';
-    btn.style.display = 'none';
-
-    const input = document.createElement('input');
-    input.type      = 'number';
-    input.min       = '0';
-    input.max       = '100';
-    input.step      = '0.01';
-    input.value     = gradeVal;
-    input.className = 'grade-input';
-
-    const saveBtn   = document.createElement('button');
-    saveBtn.textContent = '✓';
-    saveBtn.className   = 'save-grade-btn';
-    saveBtn.title       = 'Зберегти';
-
-    const cancelBtn = document.createElement('button');
-    cancelBtn.textContent = '✕';
-    cancelBtn.className   = 'cancel-grade-btn';
-    cancelBtn.title       = 'Скасувати';
-
-    gradeCell.appendChild(input);
-    gradeCell.appendChild(saveBtn);
-    gradeCell.appendChild(cancelBtn);
-    input.focus();
-    input.select();
-
-    // Скасування
-    function cancelEdit() {
-        gradeCell.querySelector('.grade-bar-bg').style.display = '';
-        gradeSpan.style.display = '';
-        btn.style.display = '';
-        input.remove();
-        saveBtn.remove();
-        cancelBtn.remove();
+    const tbody = document.getElementById('tbody');
+    if (!tbody) {
+        // Таблиці ще немає (порожній стан) — будуємо її з одного рядка
+        renderTable([student]);
+        document.querySelector(`#tbody tr[data-id="${CSS.escape(String(student.id))}"]`)
+            ?.classList.add('new-row');
+        return true;
     }
 
-    cancelBtn.addEventListener('click', cancelEdit);
+    tbody.insertAdjacentHTML('beforeend', buildRow(student, true));
+    currentStudents.push(student);
+    updateCount();
+    return true;
+}
 
-    // Enter — зберегти, Escape — скасувати
-    input.addEventListener('keydown', e => {
-        if (e.key === 'Enter')  saveGrade();
-        if (e.key === 'Escape') cancelEdit();
-    });
+/* ── Редагування запису в рядку (вимога варіанту 11) ───────────── */
 
-    // Збереження
-    async function saveGrade() {
-        const newGrade = input.value.trim();
+// Делегування подій: обробник один на весь контейнер, працює і для нових рядків
+resultsContainer.addEventListener('click', (e) => {
+    const btn = e.target.closest('.edit-btn');
+    if (btn) startEdit(btn.closest('tr'));
+});
 
-        if (!newGrade || isNaN(newGrade) || newGrade < 0 || newGrade > 100) {
-            input.style.borderColor = '#ef4444';
-            input.title = 'Введіть число від 0 до 100';
-            return;
-        }
+function startEdit(tr) {
+    if (tr.classList.contains('editing')) return;
 
-        saveBtn.disabled   = true;
+    const id      = tr.dataset.id;
+    const student = currentStudents.find(s => String(s.id) === String(id));
+    if (!student) return;
+
+    tr.classList.add('editing');
+    const original = tr.innerHTML;
+
+    tr.querySelector('.c-name').innerHTML =
+        `<input class="edit-input" name="name" type="text" maxlength="120" value="${escHtml(student.name)}">`;
+    tr.querySelector('.c-group').innerHTML =
+        `<input class="edit-input edit-short" name="group_name" type="text" maxlength="60" value="${escHtml(student.group_name)}">`;
+    tr.querySelector('.c-grade').innerHTML =
+        `<input class="edit-input grade-input" name="average_grade" type="number" min="0" max="100" step="0.01"
+                value="${escHtml(parseFloat(student.average_grade).toFixed(2))}">`;
+    tr.querySelector('.c-actions').innerHTML = `
+        <button type="button" class="save-grade-btn" title="Зберегти">✓</button>
+        <button type="button" class="cancel-grade-btn" title="Скасувати">✕</button>
+        <div class="row-error"></div>`;
+
+    const saveBtn  = tr.querySelector('.save-grade-btn');
+    const errorBox = tr.querySelector('.row-error');
+    const inputs   = tr.querySelectorAll('.edit-input');
+    inputs[0].focus();
+
+    function cancelEdit() {
+        tr.innerHTML = original;
+        tr.classList.remove('editing');
+    }
+
+    async function save() {
+        const payload = {
+            id,
+            name:          tr.querySelector('[name="name"]').value.trim(),
+            group_name:    tr.querySelector('[name="group_name"]').value.trim(),
+            average_grade: tr.querySelector('[name="average_grade"]').value.trim(),
+        };
+
+        saveBtn.disabled = true;
         saveBtn.textContent = '…';
+        errorBox.textContent = '';
 
         try {
             const response = await fetch('api_update.php', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                body: new URLSearchParams({ id, average_grade: newGrade }),
+                body: new URLSearchParams(payload),
             });
+            const data = await readJson(response);
 
-            const data = await response.json();
-
-            if (!response.ok) {
-                const errText = data.errors ? data.errors.join('; ') : (data.error || 'Помилка');
-                input.style.borderColor = '#ef4444';
-                input.title = errText;
-                saveBtn.disabled   = false;
-                saveBtn.textContent = '✓';
+            if (!response.ok || !data) {
+                errorBox.textContent = errorText(data, response.status);
                 return;
             }
 
-            // Оновлюємо рядок у локальному масиві
+            // Оновлюємо дані в локальному масиві та лише цей рядок у DOM
             const idx = currentStudents.findIndex(s => String(s.id) === String(id));
-            if (idx !== -1) currentStudents[idx].average_grade = data.average_grade;
+            if (idx !== -1) currentStudents[idx] = data;
 
-            // Перемальовуємо таблицю
-            renderTable(currentStudents);
+            tr.outerHTML = buildRow(data, true);
 
         } catch (networkError) {
-            input.style.borderColor = '#ef4444';
-            input.title = 'Мережева помилка: ' + networkError.message;
-            saveBtn.disabled   = false;
-            saveBtn.textContent = '✓';
+            errorBox.textContent = 'Мережева помилка: ' + networkError.message;
+        } finally {
+            if (saveBtn.isConnected) {
+                saveBtn.disabled = false;
+                saveBtn.textContent = '✓';
+            }
         }
     }
 
-    saveBtn.addEventListener('click', saveGrade);
+    saveBtn.addEventListener('click', save);
+    tr.querySelector('.cancel-grade-btn').addEventListener('click', cancelEdit);
+    inputs.forEach(inp => inp.addEventListener('keydown', e => {
+        if (e.key === 'Enter')  { e.preventDefault(); save(); }
+        if (e.key === 'Escape') cancelEdit();
+    }));
 }
 
 /* ── Завантажити список ────────────────────────────────────────── */
@@ -262,18 +285,15 @@ async function loadStudents(query = '') {
 
     try {
         const response = await fetch(url);
-        // Відповідь на застарілий запит ігноруємо
-        if (seq !== loadSeq) return;
+        const data = await readJson(response);
+        if (seq !== loadSeq) return;          // відповідь на застарілий запит ігноруємо
 
-        if (!response.ok) {
-            const err = await response.json().catch(() => ({}));
-            showError(err.error || `Помилка сервера: ${response.status}`);
+        if (!response.ok || !Array.isArray(data)) {
+            showError(errorText(data, response.status));
             return;
         }
 
-        const students = await response.json();
-        if (seq !== loadSeq) return;
-        renderTable(students);
+        renderTable(data);
 
     } catch (networkError) {
         if (seq !== loadSeq) return;
@@ -300,33 +320,31 @@ addForm.addEventListener('submit', async (event) => {
     const group_name    = document.getElementById('f-group').value.trim();
     const average_grade = document.getElementById('f-grade').value.trim();
 
-    if (!name || !group_name || average_grade === '') {
-        showMessage('Заповніть усі поля форми', 'error');
-        return;
-    }
-
     submitBtn.disabled = true;
     submitBtn.textContent = 'Зберігаємо…';
 
     try {
+        // Валідацію виконує сервер (422) — помилки показуються під формою
         const response = await fetch('api_add.php', {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: new URLSearchParams({ name, group_name, average_grade }),
         });
+        const data = await readJson(response);
 
-        const data = await response.json();
-
-        if (!response.ok) {
-            const errText = data.errors ? data.errors.join('; ') : (data.error || `Помилка ${response.status}`);
-            showMessage(errText, 'error');
+        if (!response.ok || !data) {
+            showMessage(errorText(data, response.status), 'error');
             return;
         }
 
-        showMessage(`Студента "${data.name}" успішно додано!`, 'success');
+        const shown = appendRow(data);
+        showMessage(
+            shown
+                ? `Студента "${data.name}" успішно додано!`
+                : `Студента "${data.name}" додано, але він не підпадає під поточний фільтр групи.`,
+            'success'
+        );
         addForm.reset();
-        // Перезавантажуємо з урахуванням активного фільтра за групою
-        await loadStudents(searchInput.value.trim());
 
     } catch (networkError) {
         showMessage('Мережева помилка: ' + networkError.message, 'error');

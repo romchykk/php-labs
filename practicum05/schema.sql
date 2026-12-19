@@ -1,6 +1,8 @@
 -- schema.sql — створення бази та таблиці для варіанту №11
 -- Виконайте цей файл у phpMyAdmin або через MySQL-клієнт
 
+SET NAMES utf8mb4;
+
 CREATE DATABASE IF NOT EXISTS students_db
     CHARACTER SET utf8mb4
     COLLATE utf8mb4_unicode_ci;
@@ -15,7 +17,8 @@ CREATE TABLE IF NOT EXISTS students (
     created_at    TIMESTAMP      DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Для вже створеної таблиці: дозволяє зберігати бал 100.00
+-- Для вже створеної таблиці: у DECIMAL(4,2) максимум 99.99, тому бал 100.00
+-- викликав помилку БД. DECIMAL(5,2) вміщує весь діапазон 0.00–100.00
 ALTER TABLE students MODIFY average_grade DECIMAL(5, 2) NOT NULL DEFAULT 0.00;
 
 -- Тестові дані (додаються лише в порожню таблицю, тож повторний запуск безпечний)

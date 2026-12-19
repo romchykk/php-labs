@@ -4,33 +4,34 @@
 
 require_once 'db.php';
 
-header('Content-Type: application/json; charset=utf-8');
+require_method('GET');
+
+// Масив у ?q[]= не призводить до помилки — просто ігнорується
+$q = isset($_GET['q']) && is_string($_GET['q']) ? trim($_GET['q']) : '';
 
 try {
-    // Захист від масиву у GET-параметрі
-    $q = isset($_GET['q']) && is_string($_GET['q']) ? trim($_GET['q']) : '';
-
     if ($q !== '') {
         // Екрануємо спецсимволи LIKE, щоб '%' і '_' шукались буквально
-        $q = addcslashes($q, '%_\\');
+        $like = '%' . addcslashes($q, '%_\\') . '%';
         $stmt = $pdo->prepare(
             'SELECT id, name, group_name, average_grade
              FROM students
-             WHERE group_name LIKE :q'
+             WHERE group_name LIKE :q
+             ORDER BY id'
         );
-        $stmt->execute([':q' => '%' . $q . '%']);
+        $stmt->execute([':q' => $like]);
     } else {
         $stmt = $pdo->query(
             'SELECT id, name, group_name, average_grade
-             FROM students'
+             FROM students
+             ORDER BY id'
         );
     }
 
-    $students = $stmt->fetchAll();
-    echo json_encode($students, JSON_UNESCAPED_UNICODE);
+    json_response(200, $stmt->fetchAll());
 
 } catch (PDOException $e) {
-    http_response_code(500);
-    // Не повертаємо деталі винятку клієнту
-    echo json_encode(['error' => 'Внутрішня помилка сервера. Зверніться до адміністратора.'], JSON_UNESCAPED_UNICODE);
+    // Текст винятку — лише в лог сервера, не клієнту
+    error_log('[practicum05] api_list: ' . $e->getMessage());
+    json_response(500, ['error' => 'Внутрішня помилка сервера. Зверніться до адміністратора.']);
 }
